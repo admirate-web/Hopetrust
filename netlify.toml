@@ -209,6 +209,11 @@
   status = 301
 
 [[redirects]]
+  from = "/therapists/rahul-luther"
+  to = "/book-your-session/"
+  status = 301
+
+[[redirects]]
   from = "/blog/page/*"
   to = "/blogs/"
   status = 301
