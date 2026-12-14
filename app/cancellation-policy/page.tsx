@@ -54,15 +54,25 @@ export default function CancellationPolicyPage() {
               </h2>
               <div className={`${bodyFont.className} space-y-4 text-[#00373E]/80 text-base sm:text-lg`}>
                 <p>
-                  If patient cancelling at least 12 hours before the scheduled appointment will be eligible for
-                  a 50% refund.
+                  If a patient cancels <strong>at least 24 hours before (during working hours: Mon to Sat from
+                  10–7pm)</strong> the scheduled appointment, it can be rescheduled or cancelled without any
+                  cancellation fee being charged.
                 </p>
                 <p>
-                  Cancellation less than 12 hours will not be eligible for a refund. If the consultant cancels a
-                  session, the patient will be refunded the entire amount paid, (or appointment rescheduled for a
-                  mutually convenient time) irrespective of when the consultant has cancelled. Any transaction
-                  charges/ taxes/ platform charges incurred by the company on receipts will be deducted from
-                  the refund amount.
+                  If a patient cancels <strong>at least 12 hours before</strong> the scheduled appointment, they
+                  will be eligible for a <strong>50% refund</strong>.
+                </p>
+                <p>
+                  Cancellation less than 12 hours before the appointment{' '}
+                  <strong className="underline">will not be eligible for a refund</strong>. If the consultant
+                  cancels a session, the patient will be refunded the entire amount paid (or the appointment
+                  rescheduled for a mutually convenient time) irrespective of when the consultant has cancelled.
+                </p>
+                <p className="font-semibold">
+                  If the patient is late, the session will be taken for the proportionate time left, as
+                  consultants will have other waiting patients. In case the consultant agrees and time is
+                  available, they may adjust; otherwise the session will be taken only for the balance time left,
+                  with full payment. Kindly note this.
                 </p>
                 <p>
                   For rescheduling the appointment, the clients can coordinate with Hope Trust. Rescheduling for
@@ -93,7 +103,7 @@ export default function CancellationPolicyPage() {
               </h2>
               <p className={`${bodyFont.className} text-[#00373E]/80 text-base sm:text-lg`}>
                 An appointment will be considered a no-show if the patient does not join the session link (in case
-                of an online session) within 15 minutes of the agreed start time and no refunds.
+                of an online session) within <strong>15 minutes</strong> of the agreed start time, and no refunds will be given.
               </p>
             </div>
 
@@ -105,7 +115,7 @@ export default function CancellationPolicyPage() {
                 Payment Policy:
               </h2>
               <p className={`${bodyFont.className} text-[#00373E]/80 text-base sm:text-lg`}>
-                All sessions are strictly pre-paid. Sessions are confirmed only if payment is completed in advance.
+                All sessions are <strong>strictly pre-paid</strong>. Sessions are confirmed only if payment is completed in advance.
               </p>
             </div>
 
