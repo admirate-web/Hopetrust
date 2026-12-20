@@ -210,7 +210,7 @@ Test sends don't go through broadcasts, and Resend fills in the real link only f
 ### 7.2 `newsletter-subscribe`
 
 1. **Validate** with zod: name 2–200 characters; email valid, at most 254 characters, stored in lower case. The name and the page path may not contain control characters (`\u0000`–`\u001F`, `\u007F`–`\u009F`) or half of a surrogate pair: the database can't store `\u0000`, and no name needs the others. These get the normal "check the form" answer (400) before the address is looked up. Imports drop such a name and keep the row.
-2. **Honeypot.** If it's filled, return the normal success response, after the same wait as every other answer (step 6), and do nothing else.
+2. **Bots.** If the honeypot is filled, or the browser's name gives it away, return the normal success response, after the same wait as every other answer (step 6), and do nothing else. A name gives itself away when it says `HeadlessChrome`, or when it is plain desktop Chrome with a full version such as `158.0.8127.88`: real desktop Chrome sends `158.0.0.0`. Added on 20 December 2026, after bots with four such names entered 379 strangers' addresses between 27 November and 12 December. That set off 402 confirmation emails, and Gmail then filed a real one as spam.
 3. **Rate limit.** These limits stop the form being used to flood someone's inbox, to use up the day's emails, or to make endless Resend lookups. They count sign-up requests, not emails. Each request is first logged in `newsletter_signup_requests` (§10.5), whatever address it names, and then counted, itself included. A request is over a limit when its own count passes the limit: its row is deleted again and the answer is 429. So a request for a subscribed address counts the same as one for a new address, and neither the limits' answers nor their counts show who is on the list. Logging before counting means requests that arrive together see one another, so a burst can't slip under a limit at once. Each request that passes sends at most one email and makes at most one Resend lookup, so the limits bound both. Refused requests leave the log, so the windows empty once the traffic stops; if deleting one fails, the row left behind only makes the limits stricter.
    - **Per IP address:** at most 5 sign-up requests per 15 minutes. Over that, the form says to try again later (429). This limit describes the requester, not the address.
    - **Whole site:** at most 40 sign-up requests an hour and 80 a day across all IP addresses. Resend's free plan sends 100 emails a day, so the form can't use them up. Over that, the form says "We're getting a lot of sign-ups right now. Please try again later." (the same 429). It's checked straight after the per-IP limit and before the address is looked up, so it describes the site, not the address. A flood of requests can fill it and pause sign-ups for everyone until the window empties, but it can't use up the day's emails.
@@ -226,8 +226,9 @@ Test sends don't go through broadcasts, and Resend fills in the real link only f
 ### 7.3 Confirmation
 
 - **The email** goes out through Resend's regular API, from the same sender.
-  - Subject: "Confirm your Hope Trust newsletter subscription".
-  - One button, and the line "If you didn't sign up, ignore this email and you won't be added."
+  - Subject: "Please confirm you'd like the Hope Trust newsletter". (Reworded on 20 December 2026, after the bots of §7.2 step 2.)
+  - It says the address was entered in the form on hopetrustindia.com, so a stranger knows why it came. Then one button, and the line "If it wasn't you, ignore this email and you won't be added."
+  - No hidden preview text, and nothing loaded from another domain: the logo is `/icon-192.png` on the site.
 - **The link** is `https://hopetrustindia.com/newsletter/confirm/#t=<token>`. The token is in the URL fragment, which browsers never send to a server, so it stays out of server logs and Google Analytics.
   - The token is 32 random bytes; only its SHA-256 hash is stored.
   - It's valid for 7 days and works once.

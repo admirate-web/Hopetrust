@@ -106,6 +106,24 @@ function honeypotFilled(value: unknown): boolean {
   return typeof website === 'string' && website.trim() !== '';
 }
 
+/** Plain Chrome on a computer: its major version, then the rest. Phones, apps and other browsers add to the end, so they don't match. */
+const DESKTOP_CHROME =
+  /\((?:Windows NT|Macintosh|X11)[^)]*\) AppleWebKit\/537\.36 \(KHTML, like Gecko\) Chrome\/(\d+)\.(\d+\.\d+\.\d+) Safari\/537\.36$/;
+
+/**
+ * Whether the browser's own name gives it away as a bot. Chrome on a computer
+ * has sent "Chrome/<major>.0.0.0" since version 113 at the latest, so a full
+ * version such as 158.0.8127.88 is made up. In Nov and Dec 2026, bots with four
+ * such names entered 379 strangers' addresses; the 402 confirmation emails they
+ * set off are the likeliest reason Gmail began filing this email as spam.
+ */
+function isBotBrowser(userAgent: string | null): boolean {
+  const name = userAgent ?? '';
+  if (name.includes('HeadlessChrome/')) return true;
+  const [, major, rest] = DESKTOP_CHROME.exec(name) ?? [];
+  return Number(major) >= 113 && rest !== '0.0.0';
+}
+
 /** Sends `response` once `minAnswerMs` have passed since `started`. */
 async function afterFloor(deps: NewsletterDeps, started: number, response: Response): Promise<Response> {
   await deps.sleep(Math.max(0, started + SIGNUP_RULES.minAnswerMs - deps.now().getTime()));
@@ -122,7 +140,9 @@ export async function handleSubscribe(req: Request, deps: NewsletterDeps | null)
   const body = await readJsonBody(req, MAX_BODY_BYTES);
   if (!body.ok) return reply({ error: body.error }, body.status);
   // A bot gets the normal answer at the normal time, so it can't tell it was caught.
-  if (honeypotFilled(body.value)) return afterFloor(deps, started, reply(OK));
+  if (honeypotFilled(body.value) || isBotBrowser(req.headers.get('user-agent'))) {
+    return afterFloor(deps, started, reply(OK));
+  }
 
   const parsed = signupSchema.safeParse(body.value);
   if (!parsed.success) return reply({ error: 'Please check the form.', fields: fieldErrors(parsed.error) }, 400);
@@ -247,7 +267,7 @@ async function sendConfirmation(
 
   const email = buildConfirmEmail({
     confirmUrl: `${linkOrigin(req, config.siteUrl)}/newsletter/confirm/#t=${token}`,
-    logoUrl: `${config.imagesBase}/static/logo-v1.png`,
+    logoUrl: `${config.siteUrl}/icon-192.png`,
   });
   try {
     await resend.sendEmail({ from: config.fromEmail, to: [input.email], replyTo: config.replyTo, ...email });

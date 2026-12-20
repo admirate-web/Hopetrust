@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { SIGNUP_SUCCESS_MESSAGE } from '@/lib/newsletter/subscriber';
 import { hashToken } from '@/netlify/functions/_shared/newsletter-crypto.mts';
@@ -38,14 +39,39 @@ function seedEveryStatus(memory: ReturnType<typeof makeDeps>['memory'], now: Dat
   return ['new@example.com', 'pending@example.com', 'subscribed@example.com', 'unsubscribed@example.com'];
 }
 
-function signup(body: Record<string, unknown> = {}, ip = '203.0.113.7', url = ENDPOINT) {
+function signup(body: Record<string, unknown> = {}, ip = '203.0.113.7', url = ENDPOINT, agent = 'Mozilla/5.0 Test') {
   return jsonRequest(
     url,
     'POST',
     { full_name: 'Asha Rao', email: 'asha@example.com', page: '/blogs/', notice: '2026-10', ...body },
-    { 'x-nf-client-connection-ip': ip, 'user-agent': 'Mozilla/5.0 Test' },
+    { 'x-nf-client-connection-ip': ip, 'user-agent': agent },
   );
 }
+
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)';
+
+/** The first four sent 379 sign-ups with strangers' addresses between 27 Nov and 12 Dec 2026. */
+const BOT_BROWSERS = [
+  `${WINDOWS} Chrome/152.0.7977.54 Safari/537.36`,
+  `${WINDOWS} Chrome/155.0.8059.79 Safari/537.36`,
+  `${WINDOWS} Chrome/157.0.8103.78 Safari/537.36`,
+  `${WINDOWS} Chrome/158.0.8127.88 Safari/537.36`,
+  `${WINDOWS} HeadlessChrome/159.0.0.0 Safari/537.36`,
+];
+
+const REAL_BROWSERS = [
+  ['Chrome on Windows', `${WINDOWS} Chrome/159.0.0.0 Safari/537.36`],
+  ['Chrome on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36'],
+  ['Chrome on Android', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36'],
+  ['Edge', `${WINDOWS} Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0`],
+  ['a Chrome old enough to send its full version', `${WINDOWS} Chrome/90.0.4430.212 Safari/537.36`],
+  [
+    'the Instagram app, which sends its full version',
+    'Mozilla/5.0 (Linux; Android 14; SM-A546E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.60 Mobile Safari/537.36 Instagram 400.0.0.0.0 Android',
+  ],
+  ['Safari on an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'],
+  ['Firefox', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'],
+];
 
 async function send(deps: NewsletterDeps, req: Request) {
   const res = await handleSubscribe(req, deps);
@@ -112,6 +138,36 @@ describe('newsletter-subscribe', () => {
     expect(resend.sent).toHaveLength(0);
   });
 
+  it.each(BOT_BROWSERS)('treats %s as a bot: same answer after the same wait, nothing saved or sent', async (agent) => {
+    const { deps, memory, resend, sleeps } = makeDeps();
+    expect(await send(deps, signup({}, undefined, undefined, agent))).toEqual({ status: 200, body: OK });
+    expect(sleeps).toEqual([2500]);
+    expect(memory.rows.size).toBe(0);
+    expect(memory.requests).toEqual([]);
+    expect(resend.sent).toHaveLength(0);
+  });
+
+  it.each(REAL_BROWSERS)('emails a person using %s', async (_label, agent) => {
+    const { deps, resend } = makeDeps();
+    await send(deps, signup({}, undefined, undefined, agent));
+    expect(resend.sent.map((e) => e.to[0])).toEqual(['asha@example.com']);
+  });
+
+  // A "press to confirm" email with a picture from another domain looks like phishing.
+  it('sends an email that loads from and links to nothing but our own site', async () => {
+    const { deps, resend } = makeDeps();
+    await send(deps, signup());
+    const urls = Array.from(resend.sent[0].html.matchAll(/(?:src|href)="([^"]+)"/g), (m) => new URL(m[1]).origin);
+    expect(new Set(urls)).toEqual(new Set(['https://hopetrustindia.com']));
+  });
+
+  it('uses a logo that the site really has', async () => {
+    const { deps, resend } = makeDeps();
+    await send(deps, signup());
+    const logo = /<img src="([^"]+)"/.exec(resend.sent[0].html)![1];
+    expect(existsSync(`public${new URL(logo).pathname}`)).toBe(true);
+  });
+
   it('saves a new address as pending and emails a link whose token is stored only as a hash', async () => {
     const { deps, memory, resend } = makeDeps();
     expect(await send(deps, signup())).toEqual({ status: 200, body: OK });
@@ -136,7 +192,7 @@ describe('newsletter-subscribe', () => {
       from: 'Hope Trust <newsletter@hopetrustindia.com>',
       to: ['asha@example.com'],
       replyTo: 'frontoffice@hopetrustindia.com',
-      subject: 'Confirm your Hope Trust newsletter subscription',
+      subject: "Please confirm you'd like the Hope Trust newsletter",
     });
     const token = lastToken(resend.sent);
     expect(email.text).toContain(`${SITE}/newsletter/confirm/#t=${token}`);
