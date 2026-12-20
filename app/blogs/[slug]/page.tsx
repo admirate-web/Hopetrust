@@ -144,7 +144,11 @@ function JsonLd({
     // A named clinician is referenced by `@id` so the credentials declared on
     // their profile page attach to every article they sign. Posts with no named
     // author stay attributed to the organisation rather than borrowing one.
-    author: author ? { '@id': author.id } : organizationAuthorRef(),
+    author: author
+      ? { '@id': author.id }
+      : post.author === 'Hope Trust'
+        ? organizationAuthorRef()
+        : { '@type': 'Person', name: post.author },
     ...(reviewer && { reviewedBy: { '@id': reviewer.id } }),
     publisher: {
       '@type': 'Organization',
